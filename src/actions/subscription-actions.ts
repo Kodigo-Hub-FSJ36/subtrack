@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { type ZodError } from "zod";
 
 import { Prisma } from "@/generated/prisma/client";
@@ -10,6 +11,7 @@ import {
   subscriptionIdSchema,
   subscriptionSchema,
 } from "@/lib/validations/subscription";
+import { toFieldErrors } from "@/lib/validations/errors";
 import { DEFAULT_BUDGET_ID } from "@/services/subscription-service";
 
 export type ActionResult = {
@@ -27,21 +29,12 @@ function getField(formData: FormData, key: string): FormDataEntryValue | undefin
   return value === null ? undefined : value;
 }
 
-/** Convierte los issues de Zod en `{ campo: [mensajes] }`. */
-function toFieldErrors(error: ZodError): Record<string, string[]> {
-  const fieldErrors: Record<string, string[]> = {};
-
-  for (const issue of error.issues) {
-    const key = issue.path.map(String).join(".") || "form";
-    const messages = fieldErrors[key];
-    if (messages) {
-      messages.push(issue.message);
-    } else {
-      fieldErrors[key] = [issue.message];
-    }
-  }
-
-  return fieldErrors;
+/**
+ * Las métricas se muestran en varias rutas (`/`, `/subscriptions`, `/analytics`),
+ * así que se revalida todo el árbol desde el layout raíz.
+ */
+function revalidateApp(): void {
+  revalidatePath("/", "layout");
 }
 
 function validationFailure(error: ZodError): ActionResult {
@@ -91,7 +84,7 @@ export async function createSubscription(formData: FormData): Promise<ActionResu
     return unexpectedFailure("createSubscription", error);
   }
 
-  revalidatePath("/");
+  revalidateApp();
   return { success: true };
 }
 
@@ -122,7 +115,7 @@ export async function toggleSubscriptionStatus(id: string): Promise<ActionResult
     return unexpectedFailure("toggleSubscriptionStatus", error);
   }
 
-  revalidatePath("/");
+  revalidateApp();
   return { success: true };
 }
 
@@ -141,7 +134,7 @@ export async function deleteSubscription(id: string): Promise<ActionResult> {
     return unexpectedFailure("deleteSubscription", error);
   }
 
-  revalidatePath("/");
+  revalidateApp();
   return { success: true };
 }
 
@@ -164,6 +157,35 @@ export async function updateBudgetLimit(formData: FormData): Promise<ActionResul
     return unexpectedFailure("updateBudgetLimit", error);
   }
 
-  revalidatePath("/");
+  revalidateApp();
   return { success: true };
+}
+
+/*
+ * Adaptadores para `useActionState`: React invoca la acción con
+ * `(prevState, formData)`. Se exponen como Server Actions propias (y no como
+ * wrappers en el cliente) para conservar la mejora progresiva de los
+ * formularios, sin cambiar la firma directa `(formData)` de las acciones.
+ */
+
+/**
+ * Crea la suscripción y, si todo va bien, vuelve al listado. La redirección se
+ * hace en el servidor para que funcione también sin JavaScript; con errores se
+ * devuelve el resultado para mostrar `fieldErrors` en el formulario.
+ */
+export async function createSubscriptionAction(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const result = await createSubscription(formData);
+  if (!result.success) return result;
+
+  redirect("/subscriptions?created=1");
+}
+
+export async function updateBudgetLimitAction(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return updateBudgetLimit(formData);
 }

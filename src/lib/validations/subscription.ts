@@ -92,3 +92,19 @@ export const subscriptionIdSchema = z.cuid({
 /** Datos ya validados y transformados (salida del esquema). */
 export type SubscriptionInput = z.output<typeof subscriptionSchema>;
 export type BudgetInput = z.output<typeof budgetSchema>;
+
+/** Filtros por estado admitidos en listados y en `/api/subscriptions`. */
+export const SUBSCRIPTION_STATUSES = ["active", "inactive"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** Query params de `/api/subscriptions` (`?status=active|inactive&category=...`). */
+export const subscriptionFiltersSchema = z.object({
+  status: z
+    .enum(SUBSCRIPTION_STATUSES, { error: 'El estado debe ser "active" o "inactive".' })
+    .optional(),
+  category: z
+    .enum(CATEGORIES, { error: `La categoría debe ser una de: ${CATEGORIES.join(", ")}.` })
+    .optional(),
+});
+
+export type SubscriptionFilters = z.output<typeof subscriptionFiltersSchema>;

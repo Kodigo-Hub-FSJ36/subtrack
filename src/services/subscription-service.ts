@@ -4,13 +4,16 @@ import {
   type BudgetSettings,
   type Subscription as SubscriptionRecord,
 } from "@/generated/prisma/client";
+import { roundCurrency, toMonthlyAmount } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
+import { type SubscriptionSummary } from "@/lib/validations/api";
 import {
   type BillingCycle,
   type Category,
   CATEGORIES,
   isBillingCycle,
   isCategory,
+  type SubscriptionFilters,
 } from "@/lib/validations/subscription";
 
 /** Id de la única fila de configuración de presupuesto. */
@@ -46,10 +49,6 @@ export type DashboardData = {
   metrics: DashboardMetrics;
 };
 
-function roundCurrency(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
 function toDomainSubscription(record: SubscriptionRecord): Subscription {
   const { billingCycle, category } = record;
 
@@ -65,16 +64,6 @@ function toDomainSubscription(record: SubscriptionRecord): Subscription {
   }
 
   return { ...record, billingCycle, category };
-}
-
-/** Importe mensual equivalente de un cobro según su ciclo. */
-export function toMonthlyAmount(amount: number, billingCycle: BillingCycle): number {
-  switch (billingCycle) {
-    case "MONTHLY":
-      return amount;
-    case "YEARLY":
-      return amount / 12;
-  }
 }
 
 function createEmptyBreakdown(): CategoryBreakdown {
@@ -135,14 +124,59 @@ async function getOrCreateBudget(): Promise<Budget> {
   });
 }
 
+/** Suscripciones ordenadas por próximo cobro, con filtros opcionales por estado y categoría. */
+export async function getSubscriptions(filters: SubscriptionFilters = {}): Promise<Subscription[]> {
+  const { status, category } = filters;
+
+  const records = await prisma.subscription.findMany({
+    where: {
+      ...(status ? { isActive: status === "active" } : {}),
+      ...(category ? { category } : {}),
+    },
+    orderBy: { nextBillingDate: "asc" },
+  });
+
+  return records.map(toDomainSubscription);
+}
+
+/** Resumen de un conjunto de suscripciones; los importes cuentan solo las activas. */
+export function summarizeSubscriptions(subscriptions: readonly Subscription[]): SubscriptionSummary {
+  let activeCount = 0;
+  let rawMonthlyTotal = 0;
+
+  for (const subscription of subscriptions) {
+    if (!subscription.isActive) continue;
+    activeCount += 1;
+    rawMonthlyTotal += toMonthlyAmount(subscription.amount, subscription.billingCycle);
+  }
+
+  return {
+    count: subscriptions.length,
+    activeCount,
+    inactiveCount: subscriptions.length - activeCount,
+    monthlyTotal: roundCurrency(rawMonthlyTotal),
+    yearlyProjected: roundCurrency(rawMonthlyTotal * 12),
+  };
+}
+
+/** Próximos cobros de suscripciones activas a partir del inicio del día de `from`. */
+export function selectUpcomingCharges(
+  subscriptions: readonly Subscription[],
+  from: Date,
+  count: number,
+): Subscription[] {
+  const startOfDay = new Date(from);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  return subscriptions
+    .filter((s) => s.isActive && s.nextBillingDate.getTime() >= startOfDay.getTime())
+    .sort((a, b) => a.nextBillingDate.getTime() - b.nextBillingDate.getTime())
+    .slice(0, count);
+}
+
 /** Datos del dashboard: suscripciones por próximo cobro, presupuesto y métricas. */
 export async function getDashboardData(): Promise<DashboardData> {
-  const [records, budget] = await Promise.all([
-    prisma.subscription.findMany({ orderBy: { nextBillingDate: "asc" } }),
-    getOrCreateBudget(),
-  ]);
-
-  const subscriptions = records.map(toDomainSubscription);
+  const [subscriptions, budget] = await Promise.all([getSubscriptions(), getOrCreateBudget()]);
 
   return {
     subscriptions,
