@@ -1,0 +1,34 @@
+// SubTrack — esquema de datos
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Suscripción o gasto recurrente.
+/// `billingCycle` y `category` se guardan como String (SQLite) y se validan
+/// con Zod en `src/lib/validations/subscription.ts`.
+model Subscription {
+  id              String   @id @default(cuid())
+  name            String
+  amount          Float
+  /// "MONTHLY" | "YEARLY"
+  billingCycle    String
+  /// "ENTERTAINMENT" | "SOFTWARE" | "UTILITIES" | "HEALTH" | "OTHER"
+  category        String
+  nextBillingDate DateTime
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+/// Configuración única del presupuesto mensual (fila con id "default").
+model BudgetSettings {
+  id           String   @id @default("default")
+  monthlyLimit Float
+  updatedAt    DateTime @updatedAt
+}
