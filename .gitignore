@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# allow committing an example env template (no secrets)
+!.env.example
+
+# OS / editor temp files
+Thumbs.db
+Desktop.ini
+*.swp
+*.log
+*.tmp
+
+# claude code local settings
+.claude/settings.local.json
