@@ -6,12 +6,16 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+// PostgreSQL (Supabase). En Prisma 7 las URLs de conexión ya no se declaran aquí
+// (`url`/`directUrl` dan error P1012):
+// - CLI (migrate, db seed, studio): `prisma.config.ts` → DIRECT_URL (puerto 5432).
+// - Runtime (app en Vercel): `src/lib/prisma.ts` → DATABASE_URL (pooler, puerto 6543).
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 /// Suscripción o gasto recurrente.
-/// `billingCycle` y `category` se guardan como String (SQLite) y se validan
+/// `billingCycle` y `category` se guardan como String y se validan
 /// con Zod en `src/lib/validations/subscription.ts`.
 model Subscription {
   id              String   @id @default(cuid())

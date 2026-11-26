@@ -5,7 +5,7 @@ import {
   type Subscription as SubscriptionRecord,
 } from "@/generated/prisma/client";
 import { roundCurrency, toMonthlyAmount } from "@/lib/billing";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { type SubscriptionSummary } from "@/lib/validations/api";
 import {
   type BillingCycle,
@@ -112,12 +112,12 @@ export function calculateMetrics(
 
 /** Obtiene la configuración de presupuesto, creándola con el límite por defecto si no existe. */
 async function getOrCreateBudget(): Promise<Budget> {
-  const existing = await prisma.budgetSettings.findUnique({
+  const existing = await getPrisma().budgetSettings.findUnique({
     where: { id: DEFAULT_BUDGET_ID },
   });
   if (existing) return existing;
 
-  return prisma.budgetSettings.upsert({
+  return getPrisma().budgetSettings.upsert({
     where: { id: DEFAULT_BUDGET_ID },
     create: { id: DEFAULT_BUDGET_ID, monthlyLimit: DEFAULT_MONTHLY_LIMIT },
     update: {},
@@ -128,7 +128,7 @@ async function getOrCreateBudget(): Promise<Budget> {
 export async function getSubscriptions(filters: SubscriptionFilters = {}): Promise<Subscription[]> {
   const { status, category } = filters;
 
-  const records = await prisma.subscription.findMany({
+  const records = await getPrisma().subscription.findMany({
     where: {
       ...(status ? { isActive: status === "active" } : {}),
       ...(category ? { category } : {}),

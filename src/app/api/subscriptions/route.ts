@@ -38,7 +38,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
 
   try {
-    // Consulta síncrona (better-sqlite3): se difiere explícitamente a la petición.
+    // Lectura sin caché de la base de datos: se difiere explícitamente a la petición.
     await connection();
     const subscriptions = await getSubscriptions(filters.data);
 

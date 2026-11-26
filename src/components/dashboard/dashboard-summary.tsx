@@ -11,8 +11,9 @@ const UPCOMING_CHARGES_COUNT = 3;
 /**
  * Parte dinámica del dashboard (va dentro de `<Suspense>`).
  *
- * `better-sqlite3` resuelve las consultas de forma síncrona: sin `connection()`
- * Next las ejecutaría en el prerender y congelaría los datos en el build.
+ * `connection()` marca explícitamente la lectura como de tiempo de petición: los
+ * datos de la base de datos no se cachean, así que no deben resolverse en el
+ * prerender del build.
  */
 export async function DashboardSummary() {
   await connection();

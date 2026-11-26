@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { type ZodError } from "zod";
 
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import {
   budgetSchema,
   subscriptionIdSchema,
@@ -79,7 +79,7 @@ export async function createSubscription(formData: FormData): Promise<ActionResu
   }
 
   try {
-    await prisma.subscription.create({ data: parsed.data });
+    await getPrisma().subscription.create({ data: parsed.data });
   } catch (error: unknown) {
     return unexpectedFailure("createSubscription", error);
   }
@@ -95,7 +95,7 @@ export async function toggleSubscriptionStatus(id: string): Promise<ActionResult
   }
 
   try {
-    const subscription = await prisma.subscription.findUnique({
+    const subscription = await getPrisma().subscription.findUnique({
       where: { id: parsedId.data },
       select: { isActive: true },
     });
@@ -104,7 +104,7 @@ export async function toggleSubscriptionStatus(id: string): Promise<ActionResult
       return { success: false, error: NOT_FOUND_ERROR };
     }
 
-    await prisma.subscription.update({
+    await getPrisma().subscription.update({
       where: { id: parsedId.data },
       data: { isActive: !subscription.isActive },
     });
@@ -126,7 +126,7 @@ export async function deleteSubscription(id: string): Promise<ActionResult> {
   }
 
   try {
-    await prisma.subscription.delete({ where: { id: parsedId.data } });
+    await getPrisma().subscription.delete({ where: { id: parsedId.data } });
   } catch (error: unknown) {
     if (isRecordNotFound(error)) {
       return { success: false, error: NOT_FOUND_ERROR };
@@ -148,7 +148,7 @@ export async function updateBudgetLimit(formData: FormData): Promise<ActionResul
   }
 
   try {
-    await prisma.budgetSettings.upsert({
+    await getPrisma().budgetSettings.upsert({
       where: { id: DEFAULT_BUDGET_ID },
       create: { id: DEFAULT_BUDGET_ID, monthlyLimit: parsed.data.monthlyLimit },
       update: { monthlyLimit: parsed.data.monthlyLimit },

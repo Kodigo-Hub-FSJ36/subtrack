@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../src/generated/prisma/client";
 import {
@@ -42,12 +42,13 @@ function daysFromToday(days: number): Date {
   return date;
 }
 
+/** El seed corre desde el CLI: usa la conexión directa, igual que las migraciones. */
 function createClient(): PrismaClient {
-  const url = process.env["DATABASE_URL"];
-  if (!url) {
-    throw new Error("DATABASE_URL no está definida. Revisa tu archivo .env.");
+  const connectionString = process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"];
+  if (!connectionString) {
+    throw new Error("DIRECT_URL / DATABASE_URL no están definidas. Revisa tu archivo .env.");
   }
-  return new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
 async function main(): Promise<void> {

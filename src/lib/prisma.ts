@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "@/generated/prisma/client";
 
@@ -10,21 +10,38 @@ declare global {
   var __prisma: PrismaClient | undefined;
 }
 
+/**
+ * Crea el cliente de la app. Usa `DATABASE_URL`, que en Supabase apunta al
+ * pooler (Supavisor, puerto 6543): en Vercel cada invocación serverless abre su
+ * propia conexión y el pooler evita agotar el límite de conexiones de PostgreSQL.
+ */
 function createPrismaClient(): PrismaClient {
-  const url = process.env["DATABASE_URL"];
-  if (!url) {
+  const connectionString = process.env["DATABASE_URL"];
+  if (!connectionString) {
     throw new Error("DATABASE_URL no está definida. Revisa tu archivo .env.");
   }
 
-  const adapter = new PrismaBetterSqlite3({ url });
+  const adapter = new PrismaPg({ connectionString });
   return new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 }
 
-export const prisma: PrismaClient = globalThis.__prisma ?? createPrismaClient();
+let client: PrismaClient | undefined;
 
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__prisma = prisma;
+/**
+ * Devuelve el cliente singleton y lo crea en la primera consulta.
+ *
+ * Es perezoso a propósito: `next build` importa este módulo al recolectar las
+ * rutas, y así el build no exige credenciales de base de datos. Las variables
+ * solo se leen en tiempo de petición. En desarrollo la instancia se guarda en
+ * `globalThis` para sobrevivir a las recargas en caliente.
+ */
+export function getPrisma(): PrismaClient {
+  client ??= globalThis.__prisma ?? createPrismaClient();
+  if (process.env.NODE_ENV !== "production") {
+    globalThis.__prisma = client;
+  }
+  return client;
 }
